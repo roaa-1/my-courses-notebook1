@@ -4,7 +4,7 @@ class Course {
   final String code;
   final String instructor;
   final String description;
-  final int colorValue; 
+  final int colorValue;
 
   const Course({
     required this.id,
@@ -41,8 +41,7 @@ class Course {
         colorValue: json['color_value'] as int,
       );
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
+  Map<String, dynamic> toInsertJson() => {
         'name': name,
         'code': code,
         'instructor': instructor,

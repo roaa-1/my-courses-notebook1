@@ -1,14 +1,15 @@
 import 'package:flutter/foundation.dart';
-import '../data/mock_data.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/course.dart';
 
 class CourseProvider extends ChangeNotifier {
+  final _supabase = Supabase.instance.client;
   List<Course> _courses = [];
   bool _isLoading = false;
+  String? _error;
 
   List<Course> get courses => List.unmodifiable(_courses);
   bool get isLoading => _isLoading;
-  String? _error;
   String? get error => _error;
 
   Future<void> load() async {
@@ -16,8 +17,13 @@ class CourseProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      await Future.delayed(const Duration(milliseconds: 600));
-      _courses = List.of(MockData.courses);
+      final data = await _supabase
+          .from('courses')
+          .select()
+          .order('created_at', ascending: false);
+      _courses = (data as List)
+          .map((row) => Course.fromJson(row as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       _error = 'Could not load your courses. Please try again.';
     } finally {
@@ -33,20 +39,39 @@ class CourseProvider extends ChangeNotifier {
     return null;
   }
 
-  void addCourse(Course course) {
-    _courses.add(course);
+  Future<void> addCourse(Course course) async {
+    final row = await _supabase
+        .from('courses')
+        .insert(course.toInsertJson())
+        .select()
+        .single();
+    _courses.insert(0, Course.fromJson(row));
     notifyListeners();
   }
 
-  void updateCourse(Course updated) {
+  Future<void> updateCourse(Course updated) async {
+    final row = await _supabase
+        .from('courses')
+        .update(updated.toInsertJson())
+        .eq('id', updated.id)
+        .select()
+        .single();
     final i = _courses.indexWhere((c) => c.id == updated.id);
     if (i == -1) return;
-    _courses[i] = updated;
+    _courses[i] = Course.fromJson(row);
     notifyListeners();
   }
 
-  void deleteCourse(String id) {
+  Future<void> deleteCourse(String id) async {
+    await _supabase.from('courses').delete().eq('id', id);
     _courses.removeWhere((c) => c.id == id);
+    notifyListeners();
+  }
+
+  void clear() {
+    _courses = [];
+    _error = null;
+    _isLoading = false;
     notifyListeners();
   }
 }

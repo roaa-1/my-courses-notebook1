@@ -23,17 +23,23 @@ class _LoginScreenState extends State<LoginScreen> {
     _passCtrl.dispose();
     super.dispose();
   }
-
-  Future<void> _submit() async {
+Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    await context
-        .read<AuthProvider>()
-        .login(_emailCtrl.text, _passCtrl.text);
-
-    if (!mounted) return;
-    setState(() => _loading = false);
+    try {
+      await context
+          .read<AuthProvider>()
+          .login(_emailCtrl.text, _passCtrl.text);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Login failed: ${e.toString()}')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
+  
 
   @override
   Widget build(BuildContext context) {

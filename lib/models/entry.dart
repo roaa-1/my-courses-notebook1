@@ -9,7 +9,7 @@ class Entry {
   final DateTime? eventDate;
   final DateTime createdAt;
   final bool isBookmarked;
-  final String? attachmentPath; 
+  final String? attachmentPath;
 
   const Entry({
     required this.id,
@@ -50,7 +50,7 @@ class Entry {
         courseId: json['course_id'] as String,
         title: json['title'] as String,
         content: json['content'] as String,
-        type: EntryType.values.byName(json['type'] as String),
+        type: EntryType.values.byName(json['category'] as String),
         eventDate: json['event_date'] != null
             ? DateTime.parse(json['event_date'] as String)
             : null,
@@ -59,14 +59,12 @@ class Entry {
         attachmentPath: json['attachment_path'] as String?,
       );
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
+  Map<String, dynamic> toInsertJson() => {
         'course_id': courseId,
         'title': title,
         'content': content,
-        'type': type.name,
+        'category': type.name,
         'event_date': eventDate?.toIso8601String(),
-        'created_at': createdAt.toIso8601String(),
         'is_bookmarked': isBookmarked,
         'attachment_path': attachmentPath,
       };

@@ -26,18 +26,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _confirmCtrl.dispose();
     super.dispose();
   }
-
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    await context.read<AuthProvider>().register(
-          _nameCtrl.text,
-          _emailCtrl.text,
-          _passCtrl.text,
-        );
-    if (!mounted) return;
-
-    Navigator.pop(context);
+    try {
+      await context.read<AuthProvider>().register(
+            _nameCtrl.text,
+            _emailCtrl.text,
+            _passCtrl.text,
+          );
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Register failed: ${e.toString()}')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override

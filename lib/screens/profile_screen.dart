@@ -25,7 +25,9 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     if (confirmed == true && context.mounted) {
-      context.read<AuthProvider>().logout();
+      context.read<CourseProvider>().clear();
+      context.read<EntryProvider>().clear();
+      await context.read<AuthProvider>().logout();
     }
   }
 

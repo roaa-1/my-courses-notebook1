@@ -1,40 +1,50 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthProvider extends ChangeNotifier {
-  bool _isLoggedIn = false;
-  String _name = '';
-  String _email = '';
+  final _supabase = Supabase.instance.client;
+  late final StreamSubscription<AuthState> _sub;
 
+  User? _user;
 
-  final Map<String, String> _accounts = {};
+  AuthProvider() {
+    _user = _supabase.auth.currentUser;
+    _sub = _supabase.auth.onAuthStateChange.listen((data) {
+      _user = data.session?.user;
+      notifyListeners();
+    });
+  }
 
-  bool get isLoggedIn => _isLoggedIn;
-  String get name => _name;
-  String get email => _email;
+  bool get isLoggedIn => _user != null;
+  String? get userId => _user?.id;
+  String get email => _user?.email ?? '';
+  String get name =>
+      (_user?.userMetadata?['full_name'] as String?) ??
+      (email.isNotEmpty ? email.split('@').first : '');
 
   Future<void> login(String email, String password) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    final e = email.trim().toLowerCase();
-    _email = e;
-    _name = _accounts[e] ?? e.split('@').first;
-    _isLoggedIn = true;
-    notifyListeners();
+    await _supabase.auth.signInWithPassword(
+      email: email.trim().toLowerCase(),
+      password: password,
+    );
   }
 
   Future<void> register(String name, String email, String password) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    final e = email.trim().toLowerCase();
-    _accounts[e] = name.trim();
-    _email = e;
-    _name = name.trim();
-    _isLoggedIn = true;
-    notifyListeners();
+    await _supabase.auth.signUp(
+      email: email.trim().toLowerCase(),
+      password: password,
+      data: {'full_name': name.trim()},
+    );
   }
 
-  void logout() {
-    _isLoggedIn = false;
-    _name = '';
-    _email = '';
-    notifyListeners();
+  Future<void> logout() async {
+    await _supabase.auth.signOut();
+  }
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
   }
 }
