@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/course_provider.dart';
 import '../providers/entry_provider.dart';
 import '../widgets/empty_state.dart';
@@ -140,6 +141,48 @@ class EntryDetailsScreen extends StatelessWidget {
                 .bodyLarge
                 ?.copyWith(height: 1.5),
           ),
+          if (entry.attachmentPath != null &&
+              entry.attachmentPath!.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Attachment',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<String>(
+              future: Supabase.instance.client.storage
+                  .from('attachments')
+                  .createSignedUrl(entry.attachmentPath!, 3600),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const SizedBox(
+                    height: 160,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return Text(
+                    'Could not load attachment.',
+                    style: TextStyle(color: outline),
+                  );
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    snapshot.data!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Text(
+                      'Could not display image.',
+                      style: TextStyle(color: outline),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

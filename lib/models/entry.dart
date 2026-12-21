@@ -31,6 +31,7 @@ class Entry {
     bool clearEventDate = false,
     bool? isBookmarked,
     String? attachmentPath,
+    bool clearAttachment = false,
   }) {
     return Entry(
       id: id,
@@ -41,7 +42,8 @@ class Entry {
       eventDate: clearEventDate ? null : (eventDate ?? this.eventDate),
       createdAt: createdAt,
       isBookmarked: isBookmarked ?? this.isBookmarked,
-      attachmentPath: attachmentPath ?? this.attachmentPath,
+      attachmentPath:
+          clearAttachment ? null : (attachmentPath ?? this.attachmentPath),
     );
   }
 

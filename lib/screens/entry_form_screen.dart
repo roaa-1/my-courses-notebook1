@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/entry.dart';
 import '../models/entry_type.dart';
 import '../providers/entry_provider.dart';
@@ -8,7 +11,7 @@ import '../widgets/entry_type_chip.dart';
 
 class EntryFormScreen extends StatefulWidget {
   final String courseId;
-  final Entry? entry; 
+  final Entry? entry;
 
   const EntryFormScreen({super.key, required this.courseId, this.entry});
 
@@ -18,11 +21,19 @@ class EntryFormScreen extends StatefulWidget {
 
 class _EntryFormScreenState extends State<EntryFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _picker = ImagePicker();
+
   late final TextEditingController _titleCtrl;
   late final TextEditingController _contentCtrl;
   late EntryType _type;
   DateTime? _eventDate;
   bool _dateMissing = false;
+
+  XFile? _pickedImage;
+  Uint8List? _pickedBytes;
+  String? _existingAttachmentPath;
+  bool _removeExistingAttachment = false;
+  bool _saving = false;
 
   bool get _isEditing => widget.entry != null;
 
@@ -34,6 +45,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     _contentCtrl = TextEditingController(text: e?.content ?? '');
     _type = e?.type ?? EntryType.lectureNote;
     _eventDate = e?.eventDate;
+    _existingAttachmentPath = e?.attachmentPath;
   }
 
   @override
@@ -58,50 +70,105 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     }
   }
 
-  void _save() {
-    final formValid = _formKey.currentState!.validate();
+  Future<void> _pickImage() async {
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 1600,
+    );
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    setState(() {
+      _pickedImage = file;
+      _pickedBytes = bytes;
+      _removeExistingAttachment = false;
+    });
+  }
 
-  
+  Future<String?> _uploadImageIfNeeded() async {
+    if (_pickedImage == null || _pickedBytes == null) {
+      return _removeExistingAttachment ? null : _existingAttachmentPath;
+    }
+
+    final supabase = Supabase.instance.client;
+    final userId = supabase.auth.currentUser?.id;
+    if (userId == null) return _existingAttachmentPath;
+
+    final ext = _pickedImage!.name.contains('.')
+        ? _pickedImage!.name.split('.').last.toLowerCase()
+        : 'jpg';
+    final path =
+        '$userId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+    await supabase.storage.from('attachments').uploadBinary(
+          path,
+          _pickedBytes!,
+          fileOptions: FileOptions(contentType: 'image/$ext'),
+        );
+
+    return path;
+  }
+
+  Future<void> _save() async {
+    final formValid = _formKey.currentState!.validate();
     final dateMissing = _type == EntryType.importantDate && _eventDate == null;
     setState(() => _dateMissing = dateMissing);
 
     if (!formValid || dateMissing) return;
 
-    final provider = context.read<EntryProvider>();
+    setState(() => _saving = true);
 
-    if (_isEditing) {
-      provider.updateEntry(
-        widget.entry!.copyWith(
-          title: _titleCtrl.text.trim(),
-          content: _contentCtrl.text.trim(),
-          type: _type,
-          eventDate: _eventDate,
-          clearEventDate: _eventDate == null,
-        ),
+    try {
+      final attachmentPath = await _uploadImageIfNeeded();
+      if (!mounted) return;
+      final provider = context.read<EntryProvider>();
+
+      if (_isEditing) {
+        provider.updateEntry(
+          widget.entry!.copyWith(
+            title: _titleCtrl.text.trim(),
+            content: _contentCtrl.text.trim(),
+            type: _type,
+            eventDate: _eventDate,
+            clearEventDate: _eventDate == null,
+            attachmentPath: attachmentPath,
+            clearAttachment: attachmentPath == null,
+          ),
+        );
+      } else {
+        provider.addEntry(
+          Entry(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            courseId: widget.courseId,
+            title: _titleCtrl.text.trim(),
+            content: _contentCtrl.text.trim(),
+            type: _type,
+            eventDate: _eventDate,
+            createdAt: DateTime.now(),
+            attachmentPath: attachmentPath,
+          ),
+        );
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_isEditing ? 'Entry updated' : 'Entry added')),
       );
-    } else {
-      provider.addEntry(
-        Entry(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          courseId: widget.courseId,
-          title: _titleCtrl.text.trim(),
-          content: _contentCtrl.text.trim(),
-          type: _type,
-          eventDate: _eventDate,
-          createdAt: DateTime.now(),
-        ),
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to upload image: $e')),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_isEditing ? 'Entry updated' : 'Entry added')),
-    );
-    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('EEEE, d MMM yyyy');
+    final hasExisting =
+        _existingAttachmentPath != null && !_removeExistingAttachment;
 
     return Scaffold(
       appBar: AppBar(
@@ -194,11 +261,69 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _pickImage,
+              icon: const Icon(Icons.image_outlined),
+              label: Text(
+                _pickedBytes != null || hasExisting
+                    ? 'Change image attachment'
+                    : 'Attach image (optional)',
+              ),
+            ),
+            if (_pickedBytes != null) ...[
+              const SizedBox(height: 12),
+              Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      _pickedBytes!,
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Remove image',
+                    onPressed: () => setState(() {
+                      _pickedImage = null;
+                      _pickedBytes = null;
+                    }),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ] else if (hasExisting) ...[
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.attachment),
+                title: const Text('Current image attached'),
+                trailing: IconButton(
+                  tooltip: 'Remove attachment',
+                  icon: const Icon(Icons.close),
+                  onPressed: () =>
+                      setState(() => _removeExistingAttachment = true),
+                ),
+              ),
+            ],
             const SizedBox(height: 32),
             FilledButton.icon(
-              onPressed: _save,
-              icon: const Icon(Icons.save),
-              label: Text(_isEditing ? 'Save changes' : 'Add entry'),
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save),
+              label: Text(
+                _saving
+                    ? 'Saving...'
+                    : (_isEditing ? 'Save changes' : 'Add entry'),
+              ),
             ),
           ],
         ),
