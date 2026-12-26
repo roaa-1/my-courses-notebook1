@@ -1,0 +1,13 @@
+# AI Assistant Test Cases
+
+This document outlines the test cases executed to verify the functionality, grounding, scope control, and error handling of the `ai-assistant` Supabase Edge Function.
+
+| # | Test Scenario | Input / Prompt | Scope | Expected Result | Actual Result | Status |
+|---|---|---|---|---|---|---|
+| 1 | **Known Answer (Date Query)** | "What do I have on January 4, 2027?" | All Courses | Accurately retrieves the matching entry, mentions the course name/code, and returns source entry IDs. | Retrieved the correct note, included the linked course name/code, and displayed source references. | Pass |
+| 2 | **Missing Information (No Hallucination)** | "في أي ساعة رح يكون امتحان إدارة الشبكات؟" | Course / All Courses | Clearly states that the available notebook information is insufficient and does NOT invent times, dates, or details. | Acknowledged insufficient information without inventing any exam time or unstored details. | Pass |
+| 3 | **Course Scope Filtering** | Ask a question while selecting a specific course notebook | Single Course | Uses only entries belonging to the selected `course_id` and ignores notes from other courses. | Answered using only notes from the selected course scope. | Pass |
+| 4 | **Note Summarization** | Select a note entry and request a summary (`mode: "summarize"`) | Single Entry | Produces an organized summary in the same language as the note without overwriting the original note. | Returned a clear, organized summary for review without modifying the stored note. | Pass |
+| 5 | **Source References** | Any Q&A query with matching notes | All / Single Course | Response JSON includes `source_ids` matching the referenced entries so the user can identify/open them. | Returned accurate `source_ids` referencing the retrieved notes. | Pass |
+| 6 | **Graceful Error Handling (503 / 429)** | Simulate or trigger Gemini API overload / rate limit (`503` or `429`) | Edge Function | Intercepts the error and returns HTTP `200` with a user-friendly Arabic message instead of raw JSON errors. | Returned: "الخادم مشغول حالياً بسبب ضغط مؤقت، يرجى إعادة المحاولة بعد ثوانٍ قليلة." | Pass |
+| 7 | **Empty Notebook Scope** | Ask a question in a course with no stored notes | Single Course | Returns a clear message indicating there are not enough notes to answer, with empty `source_ids`. | Returned: "لا توجد ملاحظات كافية في النطاق المحدد للإجابة على سؤالك." | Pass |
