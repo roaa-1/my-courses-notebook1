@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _Message {
   final String text;
@@ -56,17 +57,50 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _ctrl.clear();
     _scrollToEnd();
 
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'ai-assistant',
+        body: {
+          'mode': 'ask',
+          'question': text,
+        },
+      );
 
-    setState(() {
-      _messages.add(const _Message(
-        'The AI assistant is not connected yet. '
-        'It will be available in a later phase.',
-        fromUser: false,
-      ));
-      _thinking = false;
-    });
+      if (!mounted) return;
+
+      final data = response.data;
+      String replyText = 'تعذّر الحصول على إجابة.';
+
+      if (data is Map && data['answer'] != null) {
+        replyText = data['answer'].toString();
+      } else if (data is Map && data['error'] != null) {
+        replyText = 'خطأ من المساعد: ${data['error']}';
+      }
+
+      setState(() {
+        _messages.add(_Message(replyText, fromUser: false));
+        _thinking = false;
+      });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_Message(
+          'حدث خطأ أثناء الاتصال بالخادم (${e.status}): ${e.details ?? e.reasonPhrase ?? 'خطأ غير معروف'}',
+          fromUser: false,
+        ));
+        _thinking = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_Message(
+          'حدث خطأ غير متوقع: $e',
+          fromUser: false,
+        ));
+        _thinking = false;
+      });
+    }
+
     _scrollToEnd();
   }
 
@@ -123,8 +157,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             child: SizedBox(
                               height: 20,
                               width: 20,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           ),
                         );
