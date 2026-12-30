@@ -49,7 +49,15 @@ serve(async (req) => {
     const { data: entries, error: dbError } = await query.limit(40);
     if (dbError) throw dbError;
 
-    if (!entries || entries.length === 0) {
+    let courseQuery = supabaseClient.from("courses").select("name, code, instructor, description");
+    if (courseId) courseQuery = courseQuery.eq("id", courseId);
+    const { data: courses, error: courseError } = await courseQuery;
+    if (courseError) throw courseError;
+    const courseText = (courses ?? [])
+      .map((c: any) => `- ${c.name} (${c.code}) | Instructor: ${c.instructor} | ${c.description}`)
+      .join("\n");
+
+    if ((!entries || entries.length === 0) && (mode === "summarize" || !courses?.length)) {
       return new Response(
         JSON.stringify({
           answer: "لا توجد ملاحظات كافية في النطاق المحدد للإجابة على سؤالك.",
@@ -59,17 +67,20 @@ serve(async (req) => {
       );
     }
 
-    const contextText = entries
+    const contextText = (entries ?? [])
       .map(
         (e: any) =>
           `[ID: ${e.id}] | Course: ${e.courses?.name ?? "Unknown"} (${e.courses?.code ?? ""}) | Category: ${e.category} | Title: ${e.title} | Date: ${e.event_date ?? "N/A"}\nContent: ${e.content}`
       )
       .join("\n\n---\n\n");
 
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Hebron" });
+    const style = `Today's date is ${today}. Reply in a friendly, clear way, in the same language and dialect as the question. Start with the direct answer. For dates, write the day, the date and how many days are left. If several items match, list each on its own line with its course name. If the information is missing, say so briefly, mention any closely related information found in the notes, and suggest what the student can add (for a deadline: an Important Date entry). Never invent facts. Do not put note IDs inside the answer text.`;
+
     const prompt =
       mode === "summarize"
         ? `You are a helpful academic notebook assistant. Summarize and organize the following note clearly in the same language as the note. Do NOT invent new facts.\n\nNote:\n${contextText}\n\nReturn ONLY a JSON object like:\n{"answer": "your organized summary", "source_ids": ["${entries[0].id}"]}`
-        : `You are an academic assistant for a student's course notebook. Answer the student's question using ONLY the provided notes below. Always mention the course name when relevant. If the answer is not in the notes, say clearly that the available information is insufficient and do NOT invent dates or details. Respond in the same language as the question.\n\nNotes:\n${contextText}\n\nQuestion: ${question}\n\nReturn ONLY a JSON object like:\n{"answer": "your answer here", "source_ids": ["id1", "id2"]}`;
+        : `You are an academic assistant for a student's course notebook. Answer the student's question using ONLY the provided courses and notes below. Course names may be asked about in Arabic or English. Always mention the course name when relevant. If the answer is not in the notes, say clearly that the available information is insufficient and do NOT invent dates or details. ${style}\n\nCourses:\n${courseText}\n\nNotes:\n${contextText}\n\nQuestion: ${question}\n\nReturn ONLY a JSON object like:\n{"answer": "your answer here", "source_ids": ["id1", "id2"]}`;
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     const geminiRes = await fetch(

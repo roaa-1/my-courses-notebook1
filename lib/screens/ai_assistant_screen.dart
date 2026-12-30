@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../providers/course_provider.dart';
 
 class _Message {
   final String text;
@@ -20,6 +22,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _scroll = ScrollController();
   final List<_Message> _messages = [];
   bool _thinking = false;
+  String? _courseId; // null = all courses
 
   static const _suggestions = [
     'Summarize my notes',
@@ -63,6 +66,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         body: {
           'mode': 'ask',
           'question': text,
+          if (_courseId != null &&
+              context.read<CourseProvider>().getById(_courseId!) != null)
+            'courseId': _courseId,
         },
       );
 
@@ -107,11 +113,27 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final courses = context.watch<CourseProvider>().courses;
+    final selected = courses.any((c) => c.id == _courseId) ? _courseId : null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('AI Assistant')),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: DropdownButton<String?>(
+              isExpanded: true,
+              value: selected,
+              items: [
+                const DropdownMenuItem<String?>(
+                    value: null, child: Text('All courses')),
+                for (final c in courses)
+                  DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
+              ],
+              onChanged: (v) => setState(() => _courseId = v),
+            ),
+          ),
           Expanded(
             child: _messages.isEmpty
                 ? Center(
@@ -180,7 +202,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 : scheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: Text(m.text),
+                          child: Text(
+                            m.text,
+                            textDirection:
+                                RegExp(r'[\u0600-\u06FF]').hasMatch(m.text)
+                                    ? TextDirection.rtl
+                                    : TextDirection.ltr,
+                          ),
                         ),
                       );
                     },
