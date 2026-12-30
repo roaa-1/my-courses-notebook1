@@ -34,7 +34,7 @@ serve(async (req) => {
       });
     }
 
-    const { mode, question, courseId, entryId } = await req.json();
+    const { mode, question, courseId, entryId, action } = await req.json();
 
     let query = supabaseClient
       .from("notes")
@@ -79,23 +79,34 @@ serve(async (req) => {
 
     const prompt =
       mode === "summarize"
-        ? `You are a helpful academic notebook assistant. Summarize and organize the following note clearly in the same language as the note. Do NOT invent new facts.\n\nNote:\n${contextText}\n\nReturn ONLY a JSON object like:\n{"answer": "your organized summary", "source_ids": ["${entries[0].id}"]}`
+        ? `You are a helpful academic notebook assistant. ${action === "organize" ? "Reorganize the following note with short headings and bullet points, keeping all of its information." : "Summarize the following note briefly."} Use plain text and the same language as the note. Write only the new note text, without IDs or metadata. Do NOT invent new facts.\n\nNote:\n${contextText}\n\nReturn ONLY a JSON object like:\n{"answer": "your organized summary", "source_ids": ["${entries[0].id}"]}`
         : `You are an academic assistant for a student's course notebook. Answer the student's question using ONLY the provided courses and notes below. Course names may be asked about in Arabic or English. Always mention the course name when relevant. If the answer is not in the notes, say clearly that the available information is insufficient and do NOT invent dates or details. ${style}\n\nCourses:\n${courseText}\n\nNotes:\n${contextText}\n\nQuestion: ${question}\n\nReturn ONLY a JSON object like:\n{"answer": "your answer here", "source_ids": ["id1", "id2"]}`;
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      }
-    );
+    // Try the main model, then a backup one if it is busy or out of quota.
+    const models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+    const callGemini = (model: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        }
+      );
+
+    let geminiRes = await callGemini(models[0]);
+    if (geminiRes.status === 429 || geminiRes.status === 503) {
+      console.error("Gemini", models[0], geminiRes.status, await geminiRes.text());
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      geminiRes = await callGemini(models[1]);
+    }
 
     if (!geminiRes.ok) {
+      console.error("Gemini error", geminiRes.status, await geminiRes.text());
       const friendlyMessage =
         geminiRes.status === 503 || geminiRes.status === 429
           ? "الخادم مشغول حالياً بسبب ضغط مؤقت، يرجى إعادة المحاولة بعد ثوانٍ قليلة."
@@ -103,7 +114,7 @@ serve(async (req) => {
 
       return new Response(
         JSON.stringify({
-          answer: friendlyMessage,
+          answer: `${friendlyMessage} (${geminiRes.status})`,
           source_ids: [],
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -116,6 +127,7 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({
+        ok: typeof parsed.answer === "string" && parsed.answer.trim().length > 0,
         answer: parsed.answer ?? "تعذّر توليد إجابة.",
         source_ids: Array.isArray(parsed.source_ids) ? parsed.source_ids : [],
       }),

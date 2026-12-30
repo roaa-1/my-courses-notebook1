@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/course_provider.dart';
 import '../providers/entry_provider.dart';
+import '../widgets/ai_note_actions.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/entry_type_chip.dart';
 import 'entry_form_screen.dart';
@@ -34,9 +35,16 @@ class EntryDetailsScreen extends StatelessWidget {
 
     if (confirmed == true && context.mounted) {
       final messenger = ScaffoldMessenger.of(context);
-      context.read<EntryProvider>().deleteEntry(entryId);
-      Navigator.pop(context);
-      messenger.showSnackBar(const SnackBar(content: Text('Entry deleted')));
+      final navigator = Navigator.of(context);
+      try {
+        await context.read<EntryProvider>().deleteEntry(entryId);
+        navigator.pop();
+        messenger.showSnackBar(const SnackBar(content: Text('Entry deleted')));
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not delete the entry.')),
+        );
+      }
     }
   }
 
@@ -141,6 +149,8 @@ class EntryDetailsScreen extends StatelessWidget {
                 .bodyLarge
                 ?.copyWith(height: 1.5),
           ),
+          const SizedBox(height: 16),
+          AiNoteActions(entryId: entry.id),
           if (entry.attachmentPath != null &&
               entry.attachmentPath!.isNotEmpty) ...[
             const SizedBox(height: 24),

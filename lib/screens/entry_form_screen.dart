@@ -103,7 +103,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     await supabase.storage.from('attachments').uploadBinary(
           path,
           _pickedBytes!,
-          fileOptions: FileOptions(contentType: 'image/$ext'),
+          fileOptions: FileOptions(contentType: 'image/${ext == 'jpg' ? 'jpeg' : ext}'),
         );
 
     return path;
@@ -124,7 +124,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       final provider = context.read<EntryProvider>();
 
       if (_isEditing) {
-        provider.updateEntry(
+        await provider.updateEntry(
           widget.entry!.copyWith(
             title: _titleCtrl.text.trim(),
             content: _contentCtrl.text.trim(),
@@ -136,7 +136,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           ),
         );
       } else {
-        provider.addEntry(
+        await provider.addEntry(
           Entry(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
             courseId: widget.courseId,
@@ -150,6 +150,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         );
       }
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_isEditing ? 'Entry updated' : 'Entry added')),
       );
@@ -157,7 +158,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to upload image: $e')),
+        SnackBar(content: Text('Could not save the entry: $e')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

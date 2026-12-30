@@ -35,8 +35,17 @@ class CoursesScreen extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      context.read<EntryProvider>().deleteEntriesOfCourse(course.id);
-      context.read<CourseProvider>().deleteCourse(course.id);
+      final entries = context.read<EntryProvider>();
+      final courses = context.read<CourseProvider>();
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await courses.deleteCourse(course.id);
+        entries.deleteEntriesOfCourse(course.id);
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not delete the course.')),
+        );
+      }
     }
   }
 

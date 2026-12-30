@@ -60,13 +60,17 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
     return null;
   }
 
-  void _save() {
-    if (!_formKey.currentState!.validate()) return;
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    _saving = true;
 
     final provider = context.read<CourseProvider>();
 
+    try {
     if (_isEditing) {
-      provider.updateCourse(
+      await provider.updateCourse(
         widget.course!.copyWith(
           name: _nameCtrl.text.trim(),
           code: _codeCtrl.text.trim(),
@@ -76,7 +80,7 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
         ),
       );
     } else {
-      provider.addCourse(
+      await provider.addCourse(
         Course(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           name: _nameCtrl.text.trim(),
@@ -87,7 +91,16 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
         ),
       );
     }
+    } catch (_) {
+      _saving = false;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the course.')),
+      );
+      return;
+    }
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_isEditing ? 'Course updated' : 'Course added')),
     );

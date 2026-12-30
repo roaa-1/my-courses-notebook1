@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/course_provider.dart';
+import '../providers/entry_provider.dart';
+import 'entry_details_screen.dart';
 
 class _Message {
   final String text;
   final bool fromUser;
+  final List<String> sources;
 
-  const _Message(this.text, {required this.fromUser});
+  const _Message(this.text, {required this.fromUser, this.sources = const []});
 }
 
 class AiAssistantScreen extends StatefulWidget {
@@ -84,7 +87,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       }
 
       setState(() {
-        _messages.add(_Message(replyText, fromUser: false));
+        _messages.add(_Message(
+          replyText,
+          fromUser: false,
+          sources: data is Map && data['source_ids'] is List
+              ? (data['source_ids'] as List)
+                  .map((e) => e.toString())
+                  .toSet()
+                  .toList()
+              : const [],
+        ));
         _thinking = false;
       });
     } on FunctionException catch (e) {
@@ -202,12 +214,35 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 : scheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: Text(
-                            m.text,
-                            textDirection:
-                                RegExp(r'[\u0600-\u06FF]').hasMatch(m.text)
-                                    ? TextDirection.rtl
-                                    : TextDirection.ltr,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                m.text,
+                                textDirection:
+                                    RegExp(r'[\u0600-\u06FF]').hasMatch(m.text)
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
+                              ),
+                              for (final id in m.sources)
+                                if (context.read<EntryProvider>().getById(id) !=
+                                    null)
+                                  ActionChip(
+                                    avatar: const Icon(
+                                        Icons.description_outlined,
+                                        size: 18),
+                                    label: Text(context
+                                        .read<EntryProvider>()
+                                        .getById(id)!
+                                        .title),
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            EntryDetailsScreen(entryId: id),
+                                      ),
+                                    ),
+                                  ),
+                            ],
                           ),
                         ),
                       );
